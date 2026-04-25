@@ -4,25 +4,38 @@ import Foundation
 @MainActor
 final class InPlaceDictationCoordinator: ObservableObject {
     @Published private(set) var phase: DictationPhase = .idle
+    @Published private(set) var liveTranscript = ""
     @Published private(set) var lastTranscript = ""
     @Published private(set) var errorMessage: String?
     @Published private(set) var isRecording = false
+    @Published private(set) var isWindowTestModeActive = false
+    @Published private(set) var inputMeterLevel: Float = 0
 
     let hotkeyDescription = "Cmd + Shift + D"
+
+    private enum DictationMode {
+        case inPlace
+        case windowTest
+    }
 
     private let settingsStore: SettingsStore
     private let permissionsManager: PermissionsManager
     private let hotkeyService: HotkeyService
     private let audioCaptureService: AudioCaptureService
-    private let transcriber: ParakeetTranscriber
+    private let transcriber: ParakeetStreamingTranscriber
     private let languageModelFactory: LanguageModelFactory
+    private var activeDictationMode: DictationMode?
+    private var audioContinuation: AsyncStream<CapturedAudioBuffer>.Continuation?
+    private var audioProcessingTask: Task<Void, Never>?
+    private var isFinalizing = false
+    private var smoothedMeterLevel: Float = 0
 
     init(
         settingsStore: SettingsStore,
         permissionsManager: PermissionsManager,
         hotkeyService: HotkeyService,
         audioCaptureService: AudioCaptureService,
-        transcriber: ParakeetTranscriber,
+        transcriber: ParakeetStreamingTranscriber,
         languageModelFactory: LanguageModelFactory
     ) {
         self.settingsStore = settingsStore
@@ -49,27 +62,35 @@ final class InPlaceDictationCoordinator: ObservableObject {
     }
 
     func toggleRecordingFromUI() {
-        toggleRecordingFromHotkey()
+        toggleRecording(mode: .inPlace)
+    }
+
+    func toggleWindowTestMode() {
+        toggleRecording(mode: .windowTest)
     }
 
     private func toggleRecordingFromHotkey() {
+        toggleRecording(mode: .inPlace)
+    }
+
+    private func toggleRecording(mode: DictationMode) {
         errorMessage = nil
 
         if isRecording {
             Task {
-                await stopRecordingAndInsert()
+                await finalizeRecording()
             }
         } else {
             Task {
-                await startRecording()
+                await startRecording(mode: mode)
             }
         }
     }
 
-    private func startRecording() async {
+    private func startRecording(mode: DictationMode) async {
         permissionsManager.refreshStatuses()
 
-        if !permissionsManager.hasAccessibilityAccess {
+        if mode == .inPlace && !permissionsManager.hasAccessibilityAccess {
             permissionsManager.requestAccessibilityAccess()
             errorMessage = TextInsertionError.accessibilityPermissionRequired.localizedDescription
             return
@@ -84,31 +105,91 @@ final class InPlaceDictationCoordinator: ObservableObject {
         }
 
         do {
-            try audioCaptureService.startRecording()
+            liveTranscript = ""
+            inputMeterLevel = 0
+            smoothedMeterLevel = 0
+            isFinalizing = false
+            activeDictationMode = mode
+
+            var streamContinuation: AsyncStream<CapturedAudioBuffer>.Continuation?
+            let audioStream = AsyncStream<CapturedAudioBuffer>(bufferingPolicy: .bufferingNewest(64)) {
+                streamContinuation = $0
+            }
+            let continuation = streamContinuation
+            audioContinuation = continuation
+
+            try await transcriber.prepare(
+                onPartialTranscript: { [weak self] transcript in
+                    Task { @MainActor [weak self] in
+                        self?.liveTranscript = transcript
+                    }
+                },
+                onEndOfUtterance: { [weak self] _ in
+                    Task { @MainActor [weak self] in
+                        await self?.finalizeRecording()
+                    }
+                }
+            )
+
+            audioProcessingTask = Task { [weak self, audioStream, transcriber] in
+                do {
+                    for await capture in audioStream {
+                        await MainActor.run {
+                            self?.updateMeter(with: capture.level)
+                        }
+                        try await transcriber.process(capture.buffer)
+                    }
+                } catch {
+                    await MainActor.run {
+                        self?.handleStreamingError(error)
+                    }
+                }
+            }
+
+            try audioCaptureService.startRecording { capturedBuffer in
+                continuation?.yield(capturedBuffer)
+            }
             isRecording = true
+            isWindowTestModeActive = mode == .windowTest
             phase = .recording
         } catch {
+            audioContinuation?.finish()
+            audioContinuation = nil
+            audioProcessingTask?.cancel()
+            audioProcessingTask = nil
+            await transcriber.reset()
+            activeDictationMode = nil
+            isWindowTestModeActive = false
             phase = .idle
             errorMessage = error.localizedDescription
         }
     }
 
-    private func stopRecordingAndInsert() async {
+    private func finalizeRecording() async {
+        guard isRecording, !isFinalizing else {
+            return
+        }
+
+        isFinalizing = true
+        let mode = activeDictationMode ?? .inPlace
+
         do {
-            let audioURL = try audioCaptureService.stopRecording()
+            try audioCaptureService.stopRecording()
             isRecording = false
+            inputMeterLevel = 0
+            smoothedMeterLevel = 0
+            audioContinuation?.finish()
+            audioContinuation = nil
+            await audioProcessingTask?.value
+            audioProcessingTask = nil
             phase = .transcribing
 
-            defer {
-                try? FileManager.default.removeItem(at: audioURL)
-            }
-
-            let transcript = try await transcriber.transcribe(fileAt: audioURL)
+            let transcript = try await transcriber.finish()
             lastTranscript = transcript
 
             let finalText: String
             let aiSettings = settingsStore.aiSettings
-            if aiSettings.postProcessingEnabled && aiSettings.canUseRemoteProvider {
+            if mode == .inPlace && aiSettings.postProcessingEnabled && aiSettings.canUseRemoteProvider {
                 phase = .refining
                 let client = languageModelFactory.makeClient(for: aiSettings)
                 finalText = try await client.refine(text: transcript, instructions: aiSettings.systemPrompt)
@@ -116,14 +197,56 @@ final class InPlaceDictationCoordinator: ObservableObject {
                 finalText = transcript
             }
 
-            phase = .inserting
-            try TextInsertionService.insert(finalText)
+            if mode == .inPlace {
+                phase = .inserting
+                try TextInsertionService.insert(finalText)
+            }
+
             lastTranscript = finalText
+            liveTranscript = ""
+            activeDictationMode = nil
+            isWindowTestModeActive = false
             phase = .idle
         } catch {
-            isRecording = false
-            phase = .idle
-            errorMessage = error.localizedDescription
+            await failRecording(with: error)
         }
+
+        isFinalizing = false
+    }
+
+    private func updateMeter(with rawLevel: Float) {
+        let smoothing: Float = rawLevel > smoothedMeterLevel ? 0.35 : 0.12
+        smoothedMeterLevel += (rawLevel - smoothedMeterLevel) * smoothing
+        inputMeterLevel = min(max(smoothedMeterLevel, 0), 1)
+    }
+
+    private func handleStreamingError(_ error: Error) {
+        guard !isFinalizing else {
+            return
+        }
+
+        Task {
+            await failRecording(with: error)
+        }
+    }
+
+    private func failRecording(with error: Error) async {
+        if audioCaptureService.isRecording {
+            try? audioCaptureService.stopRecording()
+        }
+
+        isRecording = false
+        isFinalizing = false
+        inputMeterLevel = 0
+        smoothedMeterLevel = 0
+        audioContinuation?.finish()
+        audioContinuation = nil
+        audioProcessingTask?.cancel()
+        audioProcessingTask = nil
+        await transcriber.reset()
+        activeDictationMode = nil
+        isWindowTestModeActive = false
+        phase = .idle
+        errorMessage = error.localizedDescription
     }
 }

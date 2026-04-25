@@ -16,7 +16,7 @@ struct SpeakLoudApp: App {
             permissionsManager: permissionsManager,
             hotkeyService: HotkeyService(),
             audioCaptureService: AudioCaptureService(),
-            transcriber: ParakeetTranscriber(),
+            transcriber: ParakeetStreamingTranscriber(),
             languageModelFactory: LanguageModelFactory()
         )
 
