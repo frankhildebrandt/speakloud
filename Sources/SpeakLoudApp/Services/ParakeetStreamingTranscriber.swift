@@ -15,12 +15,21 @@ enum ParakeetStreamingTranscriberError: LocalizedError {
 
 actor ParakeetStreamingTranscriber {
     private var manager: StreamingEouAsrManager?
+    private var preparationTask: Task<Void, Error>?
+
+    func preload() async throws {
+        try await ensurePrepared()
+    }
 
     func prepare(
         onPartialTranscript: @escaping @Sendable (String) -> Void,
         onEndOfUtterance: @escaping @Sendable (String) -> Void
     ) async throws {
-        let manager = try await preparedManager()
+        try await ensurePrepared()
+        guard let manager else {
+            throw ParakeetStreamingTranscriberError.notPrepared
+        }
+
         await manager.reset()
         await manager.setPartialTranscriptCallback(onPartialTranscript)
         await manager.setEouCallback(onEndOfUtterance)
@@ -49,14 +58,37 @@ actor ParakeetStreamingTranscriber {
         await manager?.reset()
     }
 
-    private func preparedManager() async throws -> StreamingEouAsrManager {
-        if let manager {
-            return manager
+    private func ensurePrepared() async throws {
+        if manager != nil {
+            return
+        }
+
+        if let preparationTask {
+            try await preparationTask.value
+            return
+        }
+
+        let preparationTask = Task { [self] in
+            try await loadManagerIfNeeded()
+        }
+        self.preparationTask = preparationTask
+
+        do {
+            try await preparationTask.value
+            self.preparationTask = nil
+        } catch {
+            self.preparationTask = nil
+            throw error
+        }
+    }
+
+    private func loadManagerIfNeeded() async throws {
+        guard manager == nil else {
+            return
         }
 
         let manager = StreamingEouAsrManager(chunkSize: .ms160, eouDebounceMs: 5_000)
         try await manager.loadModelsFromHuggingFace()
         self.manager = manager
-        return manager
     }
 }
