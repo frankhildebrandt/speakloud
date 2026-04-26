@@ -71,6 +71,12 @@ struct SettingsView: View {
                 Text(settingsStore.selectedTranscriptionModel.downloadNote)
                     .foregroundStyle(.secondary)
 
+                if settingsStore.selectedTranscriptionModel.isEnglishOnly,
+                   settingsStore.dictationLanguage != .english {
+                    Text("Hinweis: Dieses WhisperKit-Modell ist English Only. Fuer Automatisch, Deutsch und andere Sprachen bitte ein mehrsprachiges WhisperKit-Modell oder Parakeet verwenden.")
+                        .foregroundStyle(.orange)
+                }
+
                 LabeledContent("Transcriber") {
                     Text(coordinator.transcriberPreloadState.detailText)
                         .foregroundStyle(.secondary)

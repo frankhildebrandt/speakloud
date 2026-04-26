@@ -27,6 +27,23 @@ enum DictationLanguage: String, CaseIterable, Codable, Identifiable, Sendable {
         }
     }
 
+    var whisperLanguageCode: String? {
+        switch self {
+        case .automatic:
+            return nil
+        case .german:
+            return "de"
+        case .english:
+            return "en"
+        case .french:
+            return "fr"
+        case .spanish:
+            return "es"
+        case .italian:
+            return "it"
+        }
+    }
+
     var refinementInstruction: String? {
         switch self {
         case .automatic:

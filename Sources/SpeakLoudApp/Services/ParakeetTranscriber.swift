@@ -14,7 +14,7 @@ actor ParakeetTranscriber: LocalTranscriber {
         return result.text.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
-    func transcribe(samples: [Float]) async throws -> String {
+    func transcribe(samples: [Float], language _: DictationLanguage) async throws -> String {
         guard !samples.isEmpty else {
             return ""
         }

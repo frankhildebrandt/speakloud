@@ -31,6 +31,7 @@ final class InPlaceDictationCoordinator: ObservableObject {
     private weak var recordingHUDWindowPresenter: RecordingHUDWindowPresenter?
     private var activeDictationMode: DictationMode?
     private var activeTranscriptionModel: TranscriptionModel?
+    private var activeDictationLanguage: DictationLanguage?
     private var audioContinuation: AsyncStream<CapturedAudioBuffer>.Continuation?
     private var audioProcessingTask: Task<Void, Never>?
     private var liveCorrectionTask: Task<Void, Never>?
@@ -198,7 +199,9 @@ final class InPlaceDictationCoordinator: ObservableObject {
             isFinalizing = false
             activeDictationMode = mode
             let transcriptionModel = settingsStore.selectedTranscriptionModel
+            let dictationLanguage = settingsStore.dictationLanguage
             activeTranscriptionModel = transcriptionModel
+            activeDictationLanguage = dictationLanguage
 
             var streamContinuation: AsyncStream<CapturedAudioBuffer>.Continuation?
             let audioStream = AsyncStream<CapturedAudioBuffer>(bufferingPolicy: .bufferingNewest(64)) {
@@ -301,6 +304,7 @@ final class InPlaceDictationCoordinator: ObservableObject {
             capturedAudioSamples.removeAll(keepingCapacity: true)
             activeDictationMode = nil
             activeTranscriptionModel = nil
+            activeDictationLanguage = nil
             isWindowTestModeActive = false
             phase = .idle
             errorMessage = error.localizedDescription
@@ -335,7 +339,12 @@ final class InPlaceDictationCoordinator: ObservableObject {
             let samples = capturedAudioSamples
             capturedAudioSamples.removeAll(keepingCapacity: true)
             let transcriptionModel = activeTranscriptionModel ?? settingsStore.selectedTranscriptionModel
-            let transcript = try await transcriberRegistry.transcribe(samples: samples, model: transcriptionModel)
+            let dictationLanguage = activeDictationLanguage ?? settingsStore.dictationLanguage
+            let transcript = try await transcriberRegistry.transcribe(
+                samples: samples,
+                model: transcriptionModel,
+                language: dictationLanguage
+            )
             lastTranscript = transcript
 
             let finalText: String
@@ -360,6 +369,7 @@ final class InPlaceDictationCoordinator: ObservableObject {
             liveTranscript = ""
             activeDictationMode = nil
             activeTranscriptionModel = nil
+            activeDictationLanguage = nil
             isWindowTestModeActive = false
             phase = .idle
         } catch {
@@ -407,11 +417,16 @@ final class InPlaceDictationCoordinator: ObservableObject {
         lastLiveCorrectionSampleCount = sampleCount
         let samples = capturedAudioSamples
         let model = activeTranscriptionModel ?? settingsStore.selectedTranscriptionModel
+        let language = activeDictationLanguage ?? settingsStore.dictationLanguage
         let transcriberRegistry = transcriberRegistry
 
-        liveCorrectionTask = Task { [weak self, samples, model, transcriberRegistry] in
+        liveCorrectionTask = Task { [weak self, samples, model, language, transcriberRegistry] in
             do {
-                let transcript = try await transcriberRegistry.transcribe(samples: samples, model: model)
+                let transcript = try await transcriberRegistry.transcribe(
+                    samples: samples,
+                    model: model,
+                    language: language
+                )
                 guard !Task.isCancelled else { return }
                 await MainActor.run {
                     self?.applyLiveCorrection(transcript, model: model)
@@ -481,6 +496,7 @@ final class InPlaceDictationCoordinator: ObservableObject {
         capturedAudioSamples.removeAll(keepingCapacity: true)
         activeDictationMode = nil
         activeTranscriptionModel = nil
+        activeDictationLanguage = nil
         isWindowTestModeActive = false
         phase = .idle
         errorMessage = error.localizedDescription

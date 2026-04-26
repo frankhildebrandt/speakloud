@@ -97,7 +97,17 @@ struct ContentView: View {
         .padding(.horizontal, 18)
         .padding(.bottom, 22)
         .frame(width: 214)
-        .background(.black.opacity(0.34))
+        .background {
+            Rectangle()
+                .fill(.ultraThinMaterial)
+                .overlay(
+                    LinearGradient(
+                        colors: [.white.opacity(0.08), .cyan.opacity(0.04), .black.opacity(0.28)],
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
+                    )
+                )
+        }
     }
 
     private func sidebarItem(
@@ -123,10 +133,20 @@ struct ContentView: View {
             .background {
                 if isSelected {
                     RoundedRectangle(cornerRadius: 16, style: .continuous)
-                        .fill(.cyan.opacity(0.12))
+                        .fill(.ultraThinMaterial)
                         .overlay(
                             RoundedRectangle(cornerRadius: 16, style: .continuous)
-                                .stroke(.cyan.opacity(0.2), lineWidth: 1)
+                                .fill(
+                                    LinearGradient(
+                                        colors: [.cyan.opacity(0.2), .white.opacity(0.06)],
+                                        startPoint: .topLeading,
+                                        endPoint: .bottomTrailing
+                                    )
+                                )
+                        )
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                                .stroke(.white.opacity(0.12), lineWidth: 1)
                         )
                 }
             }
@@ -169,14 +189,7 @@ struct ContentView: View {
             }
         }
         .padding(14)
-        .background(
-            RoundedRectangle(cornerRadius: 18, style: .continuous)
-                .fill(.black.opacity(0.38))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 18, style: .continuous)
-                        .stroke(.cyan.opacity(0.16), lineWidth: 1)
-                )
-        )
+        .background(glassPanelBackground(cornerRadius: 18, tint: .cyan, glowOpacity: 0.1))
     }
 
     private var liveWorkspace: some View {
@@ -282,7 +295,7 @@ struct ContentView: View {
             .lineLimit(1)
             .padding(.horizontal, 10)
             .padding(.vertical, 6)
-            .background(.white.opacity(0.055), in: Capsule())
+            .background(glassCapsuleBackground(tint: .cyan, opacity: 0.055))
     }
 
     private var transcriptPanel: some View {
@@ -336,31 +349,7 @@ struct ContentView: View {
             }
         }
         .padding(24)
-        .background(
-            RoundedRectangle(cornerRadius: 26, style: .continuous)
-                .fill(
-                    LinearGradient(
-                        colors: [
-                            .black.opacity(0.8),
-                            .blue.opacity(0.2),
-                            .black.opacity(0.74)
-                        ],
-                        startPoint: .topLeading,
-                        endPoint: .bottomTrailing
-                    )
-                )
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: 26, style: .continuous)
-                .stroke(
-                    LinearGradient(
-                        colors: [.cyan.opacity(0.5), .white.opacity(0.12), .blue.opacity(0.18)],
-                        startPoint: .topLeading,
-                        endPoint: .bottomTrailing
-                    ),
-                    lineWidth: 1
-                )
-        )
+        .background(glassPanelBackground(cornerRadius: 26, tint: .cyan, glowOpacity: 0.2))
         .shadow(color: .cyan.opacity(0.18), radius: 26, x: -12, y: -10)
         .shadow(color: .black.opacity(0.34), radius: 24, x: 0, y: 18)
     }
@@ -370,19 +359,20 @@ struct ContentView: View {
             radialBars
 
             Circle()
-                .fill(.black.opacity(0.68))
+                .fill(.ultraThinMaterial)
+                .overlay(
+                    Circle()
+                        .fill(
+                            RadialGradient(
+                                colors: [.white.opacity(0.16), .cyan.opacity(0.15), .black.opacity(0.42)],
+                                center: .topLeading,
+                                startRadius: 4,
+                                endRadius: 88
+                            )
+                        )
+                )
                 .frame(width: 156, height: 156)
                 .shadow(color: .cyan.opacity(0.28), radius: 18)
-
-            Circle()
-                .stroke(
-                    AngularGradient(
-                        colors: [.cyan, .blue, .purple, .pink, .cyan],
-                        center: .center
-                    ),
-                    lineWidth: 3
-                )
-                .frame(width: 120, height: 120)
 
             Circle()
                 .fill(
@@ -468,18 +458,60 @@ struct ContentView: View {
             .foregroundStyle(isProminent ? .pink.opacity(isEnabled ? 0.95 : 0.35) : .white.opacity(isEnabled ? 0.76 : 0.32))
             .padding(.horizontal, 24)
             .padding(.vertical, 13)
-            .background(
-                Capsule()
-                    .fill(isProminent ? .purple.opacity(0.18) : .white.opacity(0.055))
-                    .overlay(
-                        Capsule()
-                            .stroke(isProminent ? .pink.opacity(0.7) : .white.opacity(0.08), lineWidth: 1)
-                    )
-            )
+            .background(glassCapsuleBackground(tint: isProminent ? .pink : .cyan, opacity: isProminent ? 0.16 : 0.055))
             .shadow(color: isProminent ? .pink.opacity(0.22) : .clear, radius: 16)
         }
         .buttonStyle(.plain)
         .disabled(!isEnabled)
+    }
+
+    private func glassPanelBackground(cornerRadius: CGFloat, tint: Color, glowOpacity: Double) -> some View {
+        RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+            .fill(.ultraThinMaterial)
+            .overlay(
+                RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                    .fill(
+                        LinearGradient(
+                            colors: [
+                                .white.opacity(0.16),
+                                tint.opacity(glowOpacity),
+                                .black.opacity(0.42)
+                            ],
+                            startPoint: .topLeading,
+                            endPoint: .bottomTrailing
+                        )
+                    )
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                    .stroke(
+                        LinearGradient(
+                            colors: [.white.opacity(0.26), tint.opacity(0.26), .white.opacity(0.06)],
+                            startPoint: .topLeading,
+                            endPoint: .bottomTrailing
+                        ),
+                        lineWidth: 1
+                    )
+            )
+    }
+
+    private func glassCapsuleBackground(tint: Color, opacity: Double) -> some View {
+        Capsule()
+            .fill(.ultraThinMaterial)
+            .overlay(
+                Capsule()
+                    .fill(
+                        LinearGradient(
+                            colors: [.white.opacity(0.1), tint.opacity(opacity), .black.opacity(0.16)],
+                            startPoint: .topLeading,
+                            endPoint: .bottomTrailing
+                        )
+                    )
+            )
+            .overlay(
+                Capsule()
+                    .stroke(.white.opacity(0.1), lineWidth: 1)
+            )
     }
 
     private var miniMeter: some View {

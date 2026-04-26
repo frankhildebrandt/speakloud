@@ -2,7 +2,7 @@ import Foundation
 
 protocol LocalTranscriber: Sendable {
     func preload() async throws
-    func transcribe(samples: [Float]) async throws -> String
+    func transcribe(samples: [Float], language: DictationLanguage) async throws -> String
 }
 
 actor TranscriberRegistry {
@@ -12,8 +12,8 @@ actor TranscriberRegistry {
         try await transcriber(for: model).preload()
     }
 
-    func transcribe(samples: [Float], model: TranscriptionModel) async throws -> String {
-        try await transcriber(for: model).transcribe(samples: samples)
+    func transcribe(samples: [Float], model: TranscriptionModel, language: DictationLanguage) async throws -> String {
+        try await transcriber(for: model).transcribe(samples: samples, language: language)
     }
 
     private func transcriber(for model: TranscriptionModel) -> any LocalTranscriber {

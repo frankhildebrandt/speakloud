@@ -73,18 +73,7 @@ struct RecordingHUDView: View {
             waveform
         }
         .padding(28)
-        .background(transcriptBackground)
-        .overlay(
-            RoundedRectangle(cornerRadius: 28, style: .continuous)
-                .stroke(
-                    LinearGradient(
-                        colors: [.cyan.opacity(0.55), .white.opacity(0.12), .blue.opacity(0.22)],
-                        startPoint: .topLeading,
-                        endPoint: .bottomTrailing
-                    ),
-                    lineWidth: 1
-                )
-        )
+        .background(glassPanelBackground(cornerRadius: 28, tint: .cyan, glowOpacity: 0.22))
         .shadow(color: .cyan.opacity(0.28), radius: 28, x: -18, y: -12)
         .shadow(color: .black.opacity(0.38), radius: 24, x: 0, y: 18)
     }
@@ -94,19 +83,20 @@ struct RecordingHUDView: View {
             radialBars
 
             Circle()
-                .fill(.black.opacity(0.66))
+                .fill(.ultraThinMaterial)
+                .overlay(
+                    Circle()
+                        .fill(
+                            RadialGradient(
+                                colors: [.white.opacity(0.16), .cyan.opacity(0.15), .black.opacity(0.42)],
+                                center: .topLeading,
+                                startRadius: 4,
+                                endRadius: 86
+                            )
+                        )
+                )
                 .frame(width: 154, height: 154)
                 .shadow(color: .cyan.opacity(0.3), radius: 18)
-
-            Circle()
-                .stroke(
-                    AngularGradient(
-                        colors: [.cyan, .blue, .purple, .pink, .cyan],
-                        center: .center
-                    ),
-                    lineWidth: 3
-                )
-                .frame(width: 118, height: 118)
 
             Circle()
                 .fill(
@@ -151,16 +141,34 @@ struct RecordingHUDView: View {
         return text
     }
 
-    private var transcriptBackground: some ShapeStyle {
-        LinearGradient(
-            colors: [
-                .black.opacity(0.78),
-                .blue.opacity(0.24),
-                .black.opacity(0.72)
-            ],
-            startPoint: .topLeading,
-            endPoint: .bottomTrailing
-        )
+    private func glassPanelBackground(cornerRadius: CGFloat, tint: Color, glowOpacity: Double) -> some View {
+        RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+            .fill(.ultraThinMaterial)
+            .overlay(
+                RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                    .fill(
+                        LinearGradient(
+                            colors: [
+                                .white.opacity(0.16),
+                                tint.opacity(glowOpacity),
+                                .black.opacity(0.42)
+                            ],
+                            startPoint: .topLeading,
+                            endPoint: .bottomTrailing
+                        )
+                    )
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                    .stroke(
+                        LinearGradient(
+                            colors: [.white.opacity(0.28), tint.opacity(0.28), .white.opacity(0.06)],
+                            startPoint: .topLeading,
+                            endPoint: .bottomTrailing
+                        ),
+                        lineWidth: 1
+                    )
+            )
     }
 
     private var miniMeter: some View {

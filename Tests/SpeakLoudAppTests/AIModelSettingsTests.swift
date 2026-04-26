@@ -200,6 +200,39 @@ struct AIModelSettingsTests {
 
         #expect(Set(ids).count == ids.count)
         #expect(TranscriptionModel.allSupported.contains(.defaultModel))
-        #expect(TranscriptionModel.allSupported.contains(.whisperLargeV3Turbo))
+        #expect(TranscriptionModel.allSupported.contains(.whisperLargeV3))
+        #expect(!ids.contains("whisper-large-v3-turbo"))
+    }
+
+    @Test("WhisperKit catalog separates multilingual and English Only models")
+    func whisperKitCatalogSeparatesMultilingualAndEnglishOnlyModels() {
+        let whisperModels = TranscriptionModel.allSupported.filter { model in
+            if case .whisper = model.backend {
+                return true
+            }
+            return false
+        }
+        let englishOnlyModels = whisperModels.filter(\.isEnglishOnly)
+        let multilingualModels = whisperModels.filter { !$0.isEnglishOnly }
+
+        #expect(!whisperModels.isEmpty)
+        #expect(!englishOnlyModels.isEmpty)
+        #expect(!multilingualModels.isEmpty)
+        #expect(englishOnlyModels.allSatisfy { $0.displayName.contains("English Only") })
+        #expect(multilingualModels.allSatisfy { !$0.displayName.contains("English Only") })
+        #expect(multilingualModels.allSatisfy { $0.detail.contains("multilingual") })
+        #expect(TranscriptionModel.allSupported.contains(.whisperSmall))
+        #expect(TranscriptionModel.allSupported.contains(.whisperSmallEnglish))
+        #expect(TranscriptionModel.allSupported.contains(.whisperLargeV2))
+    }
+
+    @Test("dictation languages expose Whisper language codes")
+    func dictationLanguagesExposeWhisperLanguageCodes() {
+        #expect(DictationLanguage.automatic.whisperLanguageCode == nil)
+        #expect(DictationLanguage.german.whisperLanguageCode == "de")
+        #expect(DictationLanguage.english.whisperLanguageCode == "en")
+        #expect(DictationLanguage.french.whisperLanguageCode == "fr")
+        #expect(DictationLanguage.spanish.whisperLanguageCode == "es")
+        #expect(DictationLanguage.italian.whisperLanguageCode == "it")
     }
 }
