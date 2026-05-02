@@ -1,0 +1,24 @@
+{
+    "configurations": [
+        {
+            "type": "swift",
+            "request": "launch",
+            "args": [],
+            "cwd": "${workspaceFolder:speakloud-work}",
+            "name": "Debug SpeakLoudApp",
+            "target": "SpeakLoudApp",
+            "configuration": "debug",
+            "preLaunchTask": "swift: Build Debug SpeakLoudApp"
+        },
+        {
+            "type": "swift",
+            "request": "launch",
+            "args": [],
+            "cwd": "${workspaceFolder:speakloud-work}",
+            "name": "Release SpeakLoudApp",
+            "target": "SpeakLoudApp",
+            "configuration": "release",
+            "preLaunchTask": "swift: Build Release SpeakLoudApp"
+        }
+    ]
+}
